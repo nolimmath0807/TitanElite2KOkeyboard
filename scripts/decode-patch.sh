@@ -216,15 +216,15 @@ if [ "$YML_CODE" != "$EXPECTED_VER_CODE" ] || [ "$YML_CODE" != "$VER_CODE" ]; th
   print_untested_warning_banner "디코딩된 APK의 versionCode(${YML_CODE}, versionName=${YML_NAME:-unknown}) 검증이 불일치합니다 (${MISMATCH_SUMMARY})."
 fi
 
-# 5. 스말리 훅을 적용하며 러시아 글자표 patches/h3-b.smali는 복사하지 않는다.
-cp "$ROOT/patches/HDKeyboardService.smali" \
-  "$BUILD_DIR/smali/com/iqqijni/bbkeyboard/keyboard_service/view/HDKeyboardService.smali"
-cp "$ROOT/patches/h3-c.smali" \
-  "$BUILD_DIR/smali/h3/c.smali"
+# 5. 기기 원본 스말리의 메서드 첫머리에 Tail 훅만 끼워 넣는다(같은 v167 이라도 빌드마다 난독화 이름이 달라 파일 통째 교체는 깨진다).
+python3 "$ROOT/scripts/apply-hooks.py" "$BUILD_DIR/smali"
 
 # 6. 매니페스트의 패키지·authority·권한을 XML 구조적으로 치환하고 coreApp 속성을 제거한다.
 MANIFEST="$BUILD_DIR/AndroidManifest.xml"
 python3 "$ROOT/scripts/patch-manifest.py" "$MANIFEST" "$PKG_STOCK" "$PKG_KO"
+# 한/영 전환 토스트는 알림 권한이 없으면 안드로이드가 숨기므로 권한 선언을 추가한다.
+grep -q 'android.permission.POST_NOTIFICATIONS' "$MANIFEST" \
+  || sed -i '0,/<uses-permission/s//<uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    &/' "$MANIFEST"
 
 # 7. 로케일별 res/values*/strings.xml의 app_name을 XML 파서로 안전하게 Kika 한글로 변경한다.
 python3 - "$BUILD_DIR/res" "Kika 한글" <<'PY'

@@ -96,6 +96,7 @@ fi
 # 초기 구동 레이스 방지: 설정 액티비티를 한 번 띄운 뒤 입력기를 활성화하고 선택한다.
 "$ADB" shell am start -n "${PKG_KO}/com.iqqijni.bbkeyboard.imesettings.ImeMainSettingsActivity" >/dev/null 2>&1 || true
 sleep 5
+"$ADB" shell pm grant "$PKG_KO" android.permission.POST_NOTIFICATIONS || echo "[경고] 알림 권한을 주지 못해 한/영 전환 토스트가 안 보일 수 있습니다." >&2
 "$ADB" shell ime enable "$IME" >/dev/null
 "$ADB" shell ime set "$IME"
 

@@ -8,3 +8,5 @@ key.pass
 .agent/
 .ruff_cache/
 *.pass
+tailsrc/out/
+tailsrc/*.dex

@@ -92,7 +92,7 @@ ADB=/mnt/c/platform-tools/adb.exe ./scripts/install.sh
 - **Flick typing 불가.** 물리 키 터치패드 스와이프 제스처는 펌웨어 오버레이의 허용 목록(`config_touchpadImeCandidateBarOffsets`)에 원본 패키지명(`com.iqqijni.bbkeyboard`) 하나만 하드코딩돼 있어 복제 패키지(`com.iqqijni.bbkeyboardko`)에서는 동작하지 않습니다. 자세한 원인은 [reference/flick-typing-notes.md](reference/flick-typing-notes.md)를 참고하세요.
 - **재부팅 후 입력기 재선택 필요.** 펌웨어 속성(`ro.agui.inputmethod_default`) 때문에 기기를 재부팅하면 기본 입력기가 원본 Kika로 초기화됩니다. 재부팅 뒤 시스템 설정에서 **“Kika 한글”**을 다시 선택하거나 `adb shell ime set`으로 재지정해야 합니다.
 - **Kika 한국어 추천 단어 없음.** 기본 Kika 엔진에 한국어 사전이 없고 본 개조판은 엔진을 EN 상태로 둔 채 물리 키 입력만 조합하므로, 한국어 추천 단어·자동 완성·오타 교정은 제공하지 않습니다.
-- **IME v167 기준.** 스말리 훅(`patches/HDKeyboardService.smali`, `patches/h3-c.smali`)은 v167 기준으로 검증돼 있습니다. `scripts/decode-patch.sh`는 캐시된 APK 여부와 무관하게 기기의 IME 버전(`v167`)을 항상 확인하며, 버전을 읽지 못하거나 v167과 다르면 경고를 출력하고 중단합니다. 미검증 버전으로 강제 진행하려면 `--allow-untested-version` 옵션을 명시적으로 전달해야 합니다.
+- **IME v167 기준.** 스말리 훅은 `scripts/apply-hooks.py`가 기기에서 받은 원본 스말리의 키 처리 메서드 4곳 첫머리에 끼워 넣습니다. 같은 v167이라도 빌드마다 난독화 이름이 달라 `patches/`의 통째 교체 파일은 쓰지 않습니다. `scripts/decode-patch.sh`는 캐시된 APK 여부와 무관하게 기기의 IME 버전(`v167`)을 항상 확인하며, 버전을 읽지 못하거나 v167과 다르면 경고를 출력하고 중단합니다. 미검증 버전으로 강제 진행하려면 `--allow-untested-version` 옵션을 명시적으로 전달해야 합니다.
 
 ## 원 저작자 및 라이선스
 

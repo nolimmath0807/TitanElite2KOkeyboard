@@ -67,7 +67,6 @@ PY
   --ks "$KEYSTORE" \
   --ks-key-alias titan \
   --ks-pass "file:$KEYPASS" \
-  --key-pass "file:$KEYPASS" \
   --out "$OUT_APK" \
   "$ALIGNED_APK"
 "$BUILD_TOOLS_DIR/apksigner" verify "$OUT_APK"

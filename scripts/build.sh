@@ -1,39 +1,77 @@
 #!/usr/bin/env bash
-# Step 2: compile jc/Tail, rebuild the patched tree into a signed clone APK.
-# Input:  build/kika-at3 (from scripts/decode-patch.sh), tailsrc/jc/Tail.java
-# Output: dist/kika-jc.apk
+# [2단계] jc.Hangul과 jc.Tail을 컴파일해 classes2.dex로 묶고 서명된 한국어판 APK를 빌드한다.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-ROOT=$PWD
+source "$(dirname "$0")/common.sh"
+cd "$ROOT"
 
-mkdir -p dist
-docker run --rm --platform linux/amd64 -v "$ROOT":/work debian:bookworm-slim bash -c '
-set -e; export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null
-apt-get install -y -qq --no-install-recommends openjdk-17-jdk-headless curl ca-certificates unzip zip >/dev/null
+setup_java
+ensure_apktool
+ensure_build_tools
 
-# Tail -> classes2.dex
-cd /work/tailsrc && rm -rf out classes.dex classes2.dex
-javac --release 8 -encoding UTF-8 -d out jc/Tail.java || { echo JAVAC-FAIL; exit 1; }
+BUILD_DIR="$ROOT/build/kika-ko"
+KEYSTORE="$ROOT/build/titan-ko.keystore"
+KEYPASS="$ROOT/build/titan-ko.pass"
+OUT_APK="$ROOT/dist/kika-ko.apk"
+UNSIGNED_APK="$ROOT/build/kika-ko-unsigned.apk"
+ALIGNED_APK="$ROOT/build/kika-ko-aligned.apk"
+BUILD_LOG="$ROOT/build/apktool-build.log"
 
-curl -sSLo /tmp/bt.zip https://dl.google.com/android/repository/build-tools_r34-linux.zip
-mkdir -p /opt/bt && unzip -q /tmp/bt.zip -d /opt/x && cp -r /opt/x/android-14/* /opt/bt/ && chmod +x /opt/bt/*
-java -cp /opt/bt/lib/d8.jar com.android.tools.r8.D8 --release --min-api 21 --output /work/tailsrc out/jc/Tail.class || { echo D8-FAIL; exit 1; }
-cp classes.dex classes2.dex
+[ -d "$BUILD_DIR" ] || { echo "[오류] build/kika-ko가 없습니다. 먼저 scripts/decode-patch.sh를 실행하세요." >&2; exit 1; }
+[ -f "$KEYSTORE" ] && [ -f "$KEYPASS" ] || { echo "[오류] 서명 키스토어가 없습니다. 먼저 scripts/decode-patch.sh를 실행하세요." >&2; exit 1; }
 
-# apktool build (NEVER pipe apktool output — it masks failures)
-curl -sSL -o /opt/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar
-rm -f /tmp/j.apk
-java -jar /opt/apktool.jar b /work/build/kika-at3 -o /tmp/j.apk > /tmp/build.log 2>&1 || { echo APKTOOL-FAIL; tail -8 /tmp/build.log; exit 1; }
+mkdir -p "$ROOT/dist" "$ROOT/build"
 
-# multidex: add Tail AFTER apktool, BEFORE zipalign
-cd /work/tailsrc && zip -q -j /tmp/j.apk classes2.dex
-/opt/bt/zipalign -f 4 /tmp/j.apk /tmp/j-aligned.apk
+# 1. Hangul.java와 Tail.java를 컴파일해 classes2.dex를 생성한다.
+rm -rf "$ROOT/tailsrc/out" "$ROOT/tailsrc/classes.dex" "$ROOT/tailsrc/classes2.dex"
+mkdir -p "$ROOT/tailsrc/out"
+javac --release 8 -encoding UTF-8 -d "$ROOT/tailsrc/out" \
+  "$ROOT/tailsrc/jc/Hangul.java" \
+  "$ROOT/tailsrc/jc/Tail.java"
 
-cd /work/build/kika-at3
-/opt/bt/apksigner sign --ks titan.keystore --ks-key-alias titan \
-  --ks-pass "pass:$(cat key.pass)" --key-pass "pass:$(cat key.pass)" \
-  --out /work/dist/kika-jc.apk /tmp/j-aligned.apk || { echo SIGN-FAIL; exit 1; }
-echo BUILD-OK'
+CLASS_FILES=()
+while IFS= read -r -d '' cf; do
+  CLASS_FILES+=("$cf")
+done < <(find "$ROOT/tailsrc/out" -type f -name '*.class' -print0)
+[ "${#CLASS_FILES[@]}" -gt 0 ] || { echo "[오류] 컴파일된 클래스 파일이 없습니다." >&2; exit 1; }
 
-ls -la dist/kika-jc.apk
+java -cp "$BUILD_TOOLS_DIR/lib/d8.jar" com.android.tools.r8.D8 \
+  --release --min-api 21 \
+  --output "$ROOT/tailsrc" \
+  "${CLASS_FILES[@]}"
+cp "$ROOT/tailsrc/classes.dex" "$ROOT/tailsrc/classes2.dex"
+
+# 2. apktool로 APK를 빌드하며 실패 감지 누락을 막기 위해 출력 파이프를 쓰지 않는다.
+rm -f "$UNSIGNED_APK" "$ALIGNED_APK" "$OUT_APK"
+if ! java -jar "$APKTOOL_JAR" b "$BUILD_DIR" -o "$UNSIGNED_APK" > "$BUILD_LOG" 2>&1; then
+  echo "[오류] apktool 빌드에 실패했습니다." >&2
+  tail -20 "$BUILD_LOG" >&2
+  exit 1
+fi
+
+# 3. apktool 빌드 직후이자 zipalign 직전에 multidex용 classes2.dex를 주입한다.
+python3 - "$UNSIGNED_APK" "$ROOT/tailsrc/classes2.dex" <<'PY'
+import sys
+import zipfile
+
+apk_path, dex_path = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(apk_path, "r") as zr:
+    if "classes2.dex" in zr.namelist():
+        raise SystemExit("[오류] APK에 이미 classes2.dex가 들어 있습니다.")
+with zipfile.ZipFile(apk_path, "a", compression=zipfile.ZIP_DEFLATED) as za:
+    za.write(dex_path, "classes2.dex")
+PY
+
+# 4. zipalign 정렬 후 apksigner로 APK를 서명하고 검증한다.
+"$BUILD_TOOLS_DIR/zipalign" -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+"$BUILD_TOOLS_DIR/apksigner" sign \
+  --ks "$KEYSTORE" \
+  --ks-key-alias titan \
+  --ks-pass "file:$KEYPASS" \
+  --key-pass "file:$KEYPASS" \
+  --out "$OUT_APK" \
+  "$ALIGNED_APK"
+"$BUILD_TOOLS_DIR/apksigner" verify "$OUT_APK"
+
+rm -f "$UNSIGNED_APK" "$ALIGNED_APK"
+echo "BUILD-OK"
+ls -la "$OUT_APK"

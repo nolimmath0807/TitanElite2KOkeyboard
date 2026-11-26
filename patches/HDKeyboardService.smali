@@ -5998,6 +5998,12 @@
 
 .method public onKeyUp(ILandroid/view/KeyEvent;)Z
     .locals 5
+    invoke-static {p0, p2}, Ljc/Tail;->onKey(Ljava/lang/Object;Ljava/lang/Object;)Z
+    move-result v0
+    if-eqz v0, :jc_upskip
+    const/4 v0, 0x1
+    return v0
+    :jc_upskip
 
     .line 1
     sget-object v0, Lq3/j;->a:Lq3/j;

@@ -5,3 +5,6 @@ dist/
 key.pass
 *.odex
 .DS_Store
+.agent/
+.ruff_cache/
+*.pass

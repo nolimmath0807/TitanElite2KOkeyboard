@@ -415,7 +415,41 @@ public class Tail {
         if (before == CALL_FAILED || before == null || !before.toString().endsWith(comp)) {
             finishComposing(ic);
             clearHeld();
+            return;
         }
+        reassertComposingRegion(ic, comp.length());
+    }
+
+    // 앱이 조합 중 글자를 혼자 확정해 조합 영역이 사라지면 다음 글자가 덧붙어 "ㅇ우"가 되므로 영역을 다시 지정한다.
+    static void reassertComposingRegion(Object ic, int len) {
+        Object st = invokePublic(
+            ic,
+            INPUT_CONNECTION_CLASS,
+            "getSurroundingText",
+            new Class<?>[]{int.class, int.class, int.class},
+            new Object[]{Integer.valueOf(len), Integer.valueOf(0), Integer.valueOf(0)}
+        );
+        if (st == CALL_FAILED || st == null) {
+            return;
+        }
+        Object off = invokePublic(st, null, "getOffset");
+        Object selStart = invokePublic(st, null, "getSelectionStart");
+        Object selEnd = invokePublic(st, null, "getSelectionEnd");
+        if (!(off instanceof Integer) || !(selStart instanceof Integer) || !(selEnd instanceof Integer)) {
+            return;
+        }
+        int cursor = ((Integer) off).intValue() + ((Integer) selStart).intValue();
+        // 오프셋을 모르는 편집기(-1)나 선택 영역이 있으면 위치를 확신할 수 없어 건드리지 않는다.
+        if (((Integer) off).intValue() < 0 || !selStart.equals(selEnd) || cursor < len) {
+            return;
+        }
+        invokePublic(
+            ic,
+            INPUT_CONNECTION_CLASS,
+            "setComposingRegion",
+            new Class<?>[]{int.class, int.class},
+            new Object[]{Integer.valueOf(cursor - len), Integer.valueOf(cursor)}
+        );
     }
 
     static boolean applyToConnection(Object ic) {

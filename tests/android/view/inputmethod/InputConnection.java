@@ -8,4 +8,12 @@ public interface InputConnection {
     boolean setComposingText(CharSequence text, int newCursorPosition);
     boolean finishComposingText();
     CharSequence getTextBeforeCursor(int n, int flags);
+
+    default SurroundingText getSurroundingText(int beforeLength, int afterLength, int flags) {
+        return null;
+    }
+
+    default boolean setComposingRegion(int start, int end) {
+        return false;
+    }
 }

@@ -2,6 +2,7 @@
 package jc;
 
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.SurroundingText;
 import extmock.NonPublicMocks;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -117,6 +118,29 @@ public class TailTest {
                 return "";
             }
             return all.substring(Math.max(0, all.length() - n));
+        }
+
+        @Override
+        public SurroundingText getSurroundingText(int beforeLength, int afterLength, int flags) {
+            String all = text();
+            int start = Math.max(0, all.length() - beforeLength);
+            return new SurroundingText(all.substring(start), all.length() - start, all.length() - start, start);
+        }
+
+        @Override
+        public boolean setComposingRegion(int start, int end) {
+            calls.add("setComposingRegion:" + start + "," + end);
+            String all = text();
+            committed.setLength(0);
+            committed.append(all, 0, start);
+            composing = all.substring(start, end);
+            return true;
+        }
+
+        // 앱이 조합 중 글자를 스스로 확정하는 동작(빈 입력창에 첫 글자가 들어갈 때 등)을 흉내 낸다.
+        public void appCommitsComposing() {
+            committed.append(composing);
+            composing = "";
         }
 
         public void externalInject(String s) {
@@ -609,6 +633,31 @@ public class TailTest {
         checkEq("commit 실패3 복구 검증 아빠 조합", "아빠", failCommitShift.probe.text());
     }
 
+    // 앱이 첫 조합 글자를 스스로 확정해도 다음 글자가 덧붙지 않고 같은 음절로 이어져야 한다("ㅇ우리가" 회귀).
+    private static void testAppCommitsFirstComposing() {
+        resetState();
+        FakeInputConnection ic = new FakeInputConnection();
+        FakeService svc = new FakeService(ic, new FakeEditorInfo(0x01));
+        checkBool("앱 확정 테스트 d 소비", true, sendTap(svc, keyOf('d'), 0));
+        ic.appCommitsComposing();
+        checkEq("앱 확정 직후 조합 없음", "", ic.composingText());
+        for (char c : "nflrk".toCharArray()) {
+            sendTap(svc, keyOf(c), 0);
+        }
+        checkEq("앱이 첫 글자를 확정해도 우리가", "우리가", ic.text());
+
+        // 조합 중간(음절 끝)에서 앱이 확정해도 받침 이동이 정상이어야 한다.
+        resetState();
+        FakeInputConnection ic2 = new FakeInputConnection();
+        svc = new FakeService(ic2, new FakeEditorInfo(0x01));
+        sendTap(svc, keyOf('r'), 0);
+        sendTap(svc, keyOf('k'), 0);
+        sendTap(svc, keyOf('r'), 0);
+        ic2.appCommitsComposing();
+        sendTap(svc, keyOf('k'), 0);
+        checkEq("각 확정 후 ㅏ 받침 이동 가가", "가가", ic2.text());
+    }
+
     // 5. 커서 불일치 리셋 시 finishComposingText 선행 호출과 IC 교체 리셋을 검증한다.
     private static void testCursorMismatchFinishComposingAndIcSwap() {
         // 조합 스팬을 유지한 외부 텍스트 삽입 후 finishComposingText가 setComposingText보다 먼저 호출돼야 한다.
@@ -822,6 +871,7 @@ public class TailTest {
         testDeleteAndMetaDelete();
         testNonPublicIcReflectionAndRollback();
         testCursorMismatchFinishComposingAndIcSwap();
+        testAppCommitsFirstComposing();
         testLongPressActionUpAndCompoundVowelProtection();
         testModeToggleAndPasswordBypass();
 

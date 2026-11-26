@@ -28,6 +28,7 @@ javac --release 8 -encoding UTF-8 -Xlint:all \
   -cp "$MAIN_OUT" \
   -d "$TEST_CLASSES" \
   "$ROOT/tests/android/view/inputmethod/InputConnection.java" \
+  "$ROOT/tests/android/view/inputmethod/SurroundingText.java" \
   "$ROOT/tests/extmock/NonPublicMocks.java" \
   "$ROOT/tests/HangulTest.java" \
   "$ROOT/tests/TailTest.java"
